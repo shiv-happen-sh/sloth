@@ -61,5 +61,9 @@ async def main():
         for tools in response.tools:
             print(f" - {tools.name}")
 
+            #Calling tools from the server using the mcp_client instance
+            result = await mcp_client.call_tool("get_battery_status", {}) #call_tool() is a method that calls the specified tool on the server and returns the result, the empty dictionary {} is passed as the input parameters for the tool since get_battery_status does not require any input parameters
+            print(result)
+            
 if __name__ == "__main__":
     asyncio.run(main())

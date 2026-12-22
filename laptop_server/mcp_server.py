@@ -8,6 +8,12 @@ def ping() -> str:
     """Check if the server is alive and responding."""
     return "Pong!"
 
+#The following code is commented out because it is not needed for the current implementation of the server. It is kept here in case an inline definition is needed.
+# @mcp.tool()
+# def get_battery_status() -> dict:
+#     """Get the current battery status of the system."""
+#     return {"level": 80, "charging": True}
+
 mcp.tool()(get_battery_status)
 
 mcp.run(transport="streamable-http")
