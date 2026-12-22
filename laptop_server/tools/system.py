@@ -1,8 +1,9 @@
 import psutil
 
 def get_battery_status() -> dict:
+    """Get the current battery status of the system."""
+    
     battery = psutil.sensors_battery()
-
     if battery is None:
         return {
             "present": False, 
@@ -20,3 +21,4 @@ def get_battery_status() -> dict:
         "percentage": percent,
         "status": status
     }
+
