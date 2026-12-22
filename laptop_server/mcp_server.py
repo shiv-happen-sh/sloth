@@ -10,3 +10,4 @@ def ping() -> str:
 
 mcp.tool()(get_battery_status)
 
+mcp.run(transport="streamable-http")
