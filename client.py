@@ -1,5 +1,6 @@
 import asyncio
 from mcp import Client
+from agent import ask_sloth, send_mcp_tools_to_llm
 
 async def main():
     async with Client("http://127.0.0.1:8000/mcp") as mcp_client:
@@ -61,9 +62,11 @@ async def main():
         for tools in response.tools:
             print(f" - {tools.name}")
 
-            #Calling tools from the server using the mcp_client instance
-            result = await mcp_client.call_tool("get_battery_status", {}) #call_tool() is a method that calls the specified tool on the server and returns the result, the empty dictionary {} is passed as the input parameters for the tool since get_battery_status does not require any input parameters
-            print(result)
+            user_prompt = input("You: ")
+
+            #Send the list of tools available on the MCP server to the LLM model, along with the user prompt, and get the response from the LLM model.
+            answer = await ask_sloth(mcp_client, send_mcp_tools_to_llm(response.tools), user_prompt)
+            print(f"Sloth: {answer}")
             
 if __name__ == "__main__":
     asyncio.run(main())
