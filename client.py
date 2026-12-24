@@ -59,9 +59,7 @@ async def main():
     # }
 
         print("Connected! Tools available on the server:")
-        for tools in response.tools:
-            print(f" - {tools.name}")
-
+        while(True):
             user_prompt = input("You: ")
 
             #Send the list of tools available on the MCP server to the LLM model, along with the user prompt, and get the response from the LLM model.
