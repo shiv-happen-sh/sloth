@@ -16,7 +16,7 @@ def send_mcp_tools_to_llm(mcp_tools) -> list:
     
     for tool in mcp_tools:
         description = tool.description
-        
+
         #Create a function declaration for each tool, including its name, description, and input schema.
         mcp_tool_declaration = types.FunctionDeclaration(
                 name = tool.name,
@@ -148,7 +148,7 @@ async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, m
 
 async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
     """Send a prompt to Gemini, run an MCP tool if requested, and return the reply."""
-    #GenerateContentConfig is a configuration object that specifies the llm how to generate content based on the user prompt and the list of tools available on the MCP server. It includes parameters such as the model name, temperature, max output tokens, the list of tools (function declarations) that can be used by the LLM and many more to generate a response.
+    # GenerateContentConfig configures how the LLM generates a response. It includes parameters such as temperature, max_output_tokens, system_instruction, stop_sequences, and the list of tools (function declarations) available to the LLM. (The model name is passed separately to generate_content.)
     config = types.GenerateContentConfig(tools=mcp_tools)
 
     result_1 = await get_llm_instructions(mcp_tools, user_prompt, config)
