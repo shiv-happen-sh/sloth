@@ -2,7 +2,7 @@ import os
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from mcp import Client
+from mcp import Client, types as mcp_types
 
 load_dotenv()
 
@@ -20,20 +20,20 @@ def send_mcp_tools_to_llm(mcp_tools) -> list:
             description = ""
 
         #Create a function declaration for each tool, including its name, description, and input schema.
-        mcp_tool_declaration = [
-            types.FunctionDeclaration(
+        mcp_tool_declaration = types.FunctionDeclaration(
                 name = tool.name,
                 description = tool.description or "",
                 parameters = tool.input_schema,
             )
-        ]
+        
         declarations.append(mcp_tool_declaration)
 
     #The below return statement is particularly used because the Gemini model expects a list of Tool objects, each containing function declarations. All the custom functions (tools) from the MCP server are encapsulated in a Tool object and returned as a list to be sent to the Gemini model for processing.
-    return [type.Tool(function_declarations=declarations)]
+    return [types.Tool(function_declarations=declarations)]
 
-async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str) -> str:
-    """Send a prompt to Gemini, run an MCP tool if requested, and return the reply."""
+# 1.
+async def get_llm_instructions(mcp_tools: list, user_prompt: str) -> str:
+    """Send a prompt to Gemini, get instructions regarding the prompt"""
 
     #Create a request to the LLM with the user prompt and the list of tools available on the MCP server.
     
@@ -70,25 +70,25 @@ async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str) -> str:
     #Check if the LLM has requested to call a tool from the MCP server. If not then just print the text response from the LLM. If yes then call the requested tool from the MCP server and return the result.
 
     if result_1.candidates[0].content.parts[0].function_call:
-
-        tool_call = result_1.candidates[0].content.parts[0].function_call
-        print(f"[Sloth] Calling MCP tool: {tool_name} with args: {tool_args}")
-
         tool_name = result_1.candidates[0].content.parts[0].function_call.name
         tool_args = result_1.candidates[0].content.parts[0].function_call.args
-
-        #Call the requested tool from the MCP server using the mcp_client instance and return the result.
-        mcp_tool_result = await mcp_client.call_tool(tool_name, tool_args)
-        return mcp_tool_result
-    
+        return tool_name, tool_args
+            
     else:
         #Return the text response from the LLM if no tool is requested to be called.
         return result_1.candidates[0].content.parts[0].text
-    
-    if mcp_tool_result is not None:
 
+# 2.
+async def run_mcp_tool(mcp_client: Client, tool_name, tool_args: dict):
+    """Execute the requested MCP tool and return structured data or text."""
+    print(f"[Sloth] Calling MCP tool: {tool_name} with args: {tool_args}")
+
+    #Call the requested tool from the MCP server using the mcp_client instance and return the result.
+    mcp_tool_result = await mcp_client.call_tool(tool_name, tool_args)
+
+    if mcp_tool_result.structured_content is not None:
         #If the server returns a structured output, it will look something like this:  
-            # mcp_result = CallToolResult(
+            # mcp_tool_result = CallToolResult(
             #     content=[
             #         TextContent(
             #             type="text",
@@ -101,14 +101,12 @@ async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str) -> str:
             #     },
             #     is_error=False,
             # )
-
-        return mcp_tool_result.structured_content
+        mcp_tool_output = mcp_tool_result.structured_content
+        return mcp_tool_output
     
     else:
-
         #If the server does not return a structure output, it will look something like this:
-
-            # mcp_result = CallToolResult(
+            # mcp_tool_result = CallToolResult(
             #     content=[
             #         TextContent(
             #             type="text",
@@ -118,11 +116,37 @@ async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str) -> str:
             #     structured_content=None,
             #     is_error=False,
             # )
-        
         text_content = []
-        for item in mcp_result.content:
-            if isinstance(item, types.TextContent):
+        for item in mcp_tool_result.content:
+            if isinstance(item, mcp_types.TextContent):
                 text_content.append(item.text)
-        return text_content
+        mcp_tool_output = text_content
+        return mcp_tool_output
+    
+    #In our case, the server is in our control, and thus most of the times it returns a structured output, but in case of any error or unexpected behavior, the server might return a text response instead of a structured output. Thus, we handle both cases here.
 
-    #In our case, the server is in our control as well, and thus most of the times it return a structured output, but in case of any error or unexpected behavior, the server might return a text response instead of a structured output. Thus, we handle both cases here.
+# 3.
+async def send_tool_result_to_llm(user_prompt: str, instructions_from_llm, ):
+    """Send the result of the executed MCP tool back to Gemini for further processing."""
+
+    #types.Content is a class that represents the content of a message in the Gemini model. It can be used to create messages with different roles (user, model, system) and different types of content (text, function call, etc.). In this case, we are creating a user message with the user prompt as text content.
+    #types.Part is a class that represents a part of the content of a message in the Gemini model. It can be used to create different types of content (text, function call, etc.) and add them to the message. In this case, we are creating a text part with the user prompt as text content.
+    
+    user_message = types.Content(
+        role="user",
+        parts=[types.Part.from_text(text=user_prompt)]
+    )
+
+    model_message = instructions_from_llm.candidates[0].content
+
+    tool_message = types.Content(
+        role="user",
+        parts=[
+            types.Part.from_function_response(
+                name=tool_name,
+                response={"result":mcp_tool_output}
+            )
+        ]
+    )
+    
+
