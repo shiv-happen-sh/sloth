@@ -35,4 +35,3 @@ def resolve_safe_path(raw_path : str) -> Path | None:
     return None
 
 
-    
