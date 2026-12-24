@@ -67,24 +67,17 @@ async def get_llm_instructions(mcp_tools: list, user_prompt: str) -> str:
     #     ]
     # }
 
-    #Check if the LLM has requested to call a tool from the MCP server. If not then just print the text response from the LLM. If yes then call the requested tool from the MCP server and return the result.
-
-    if result_1.candidates[0].content.parts[0].function_call:
-        tool_name = result_1.candidates[0].content.parts[0].function_call.name
-        tool_args = result_1.candidates[0].content.parts[0].function_call.args
-        return tool_name, tool_args
-            
-    else:
-        #Return the text response from the LLM if no tool is requested to be called.
-        return result_1.candidates[0].content.parts[0].text
+    return result_1
 
 # 2.
-async def run_mcp_tool(mcp_client: Client, tool_name, tool_args: dict):
+async def run_mcp_tool(mcp_client: Client, mcp_tool_call):
     """Execute the requested MCP tool and return structured data or text."""
-    print(f"[Sloth] Calling MCP tool: {tool_name} with args: {tool_args}")
+    mcp_tool_name = mcp_tool_call.name
+    mcp_tool_args = mcp_tool_call.args
+    print(f"[Sloth] Calling MCP tool: {mcp_tool_name} with args: {mcp_tool_args}")
 
     #Call the requested tool from the MCP server using the mcp_client instance and return the result.
-    mcp_tool_result = await mcp_client.call_tool(tool_name, tool_args)
+    mcp_tool_result = await mcp_client.call_tool(mcp_tool_name, mcp_tool_args)
 
     if mcp_tool_result.structured_content is not None:
         #If the server returns a structured output, it will look something like this:  
@@ -126,7 +119,7 @@ async def run_mcp_tool(mcp_client: Client, tool_name, tool_args: dict):
     #In our case, the server is in our control, and thus most of the times it returns a structured output, but in case of any error or unexpected behavior, the server might return a text response instead of a structured output. Thus, we handle both cases here.
 
 # 3.
-async def send_tool_result_to_llm(user_prompt: str, instructions_from_llm, ):
+async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, mcp_tool_name: str, mcp_tool_output, config):
     """Send the result of the executed MCP tool back to Gemini for further processing."""
 
     #types.Content is a class that represents the content of a message in the Gemini model. It can be used to create messages with different roles (user, model, system) and different types of content (text, function call, etc.). In this case, we are creating a user message with the user prompt as text content.
@@ -137,16 +130,43 @@ async def send_tool_result_to_llm(user_prompt: str, instructions_from_llm, ):
         parts=[types.Part.from_text(text=user_prompt)]
     )
 
-    model_message = instructions_from_llm.candidates[0].content
+    model_message = instructions_from_llm.candidates[0].content #instructios_from_llm is the response from the LLM that contains the instructions on what to do with the user prompt and the available tools. We extract the content of the first candidate from the response and use it as the model message.
 
     tool_message = types.Content(
         role="user",
         parts=[
             types.Part.from_function_response(
-                name=tool_name,
+                name=mcp_tool_name,
                 response={"result":mcp_tool_output}
             )
-        ]
+        ],
     )
+
+    conversation = [user_message, model_message, tool_message]
+
+    final_response = ai.models.generate_content(
+        model=MODEL_NAME,
+        contents=conversation,
+        config=config,
+    ) 
+    #The final response needs config because the LLM needs to know what tools are available for further processing of the conversation. The config contains the list of tools (function declarations) that can be used by the LLM to generate a response based on the conversation.
+    return final_response.text
+
+async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
+    """Send a prompt to Gemini, run an MCP tool if requested, and return the reply."""
+    config = types.GenerateContentConfig(tools=mcp_tools)
+
+    result_1 = await get_llm_instructions(mcp_tools, user_prompt)
+
+    mcp_tool_call = result_1.candidates[0].content.parts[0].function_call
+    if not mcp_tool_call:
+        # If no tool is requested, return the LLM's text response.
+        return result_1.candidates[0].content.parts[0].text
+
+    mcp_tool_output = await run_mcp_tool(mcp_client, mcp_tool_call)
+
+    final_response = await send_mcp_tool_result_to_llm(user_prompt, result_1, mcp_tool_call.name, mcp_tool_output, config)
+
+    return final_response
     
 
