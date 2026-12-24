@@ -16,9 +16,7 @@ def send_mcp_tools_to_llm(mcp_tools) -> list:
     
     for tool in mcp_tools:
         description = tool.description
-        if description is None:
-            description = ""
-
+        
         #Create a function declaration for each tool, including its name, description, and input schema.
         mcp_tool_declaration = types.FunctionDeclaration(
                 name = tool.name,
@@ -32,14 +30,10 @@ def send_mcp_tools_to_llm(mcp_tools) -> list:
     return [types.Tool(function_declarations=declarations)]
 
 # 1.
-async def get_llm_instructions(mcp_tools: list, user_prompt: str) -> str:
+async def get_llm_instructions(mcp_tools: list, user_prompt: str, config):
     """Send a prompt to Gemini, get instructions regarding the prompt"""
 
     #Create a request to the LLM with the user prompt and the list of tools available on the MCP server.
-    
-    #GenerateContentConfig is a configuration object that specifies the llm how to generate content based on the user prompt and the list of tools available on the MCP server. It includes parameters such as the model name, temperature, max output tokens, the list of tools (function declarations) that can be used by the LLM and many more to generate a response.
-    config = types.GenerateContentConfig(tools=mcp_tools)
-
     #Ask llm what to do with the user prompt and the list of tools available on the MCP server. The LLM will decide whether to call a tool or generate a response based on the user prompt and the available tools.
     result_1 = ai.models.generate_content(
         model=MODEL_NAME,
@@ -154,9 +148,10 @@ async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, m
 
 async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
     """Send a prompt to Gemini, run an MCP tool if requested, and return the reply."""
+    #GenerateContentConfig is a configuration object that specifies the llm how to generate content based on the user prompt and the list of tools available on the MCP server. It includes parameters such as the model name, temperature, max output tokens, the list of tools (function declarations) that can be used by the LLM and many more to generate a response.
     config = types.GenerateContentConfig(tools=mcp_tools)
 
-    result_1 = await get_llm_instructions(mcp_tools, user_prompt)
+    result_1 = await get_llm_instructions(mcp_tools, user_prompt, config)
 
     mcp_tool_call = result_1.candidates[0].content.parts[0].function_call
     if not mcp_tool_call:
