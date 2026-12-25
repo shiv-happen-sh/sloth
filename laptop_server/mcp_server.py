@@ -1,6 +1,6 @@
 from mcp.server import MCPServer
 from tools.system import get_battery_status
-from tools.file_tools.L0_read import list_directory
+from tools.file_tools.L0_read import list_directory, read_file
 
 mcp = MCPServer("Sloth_Laptop")
 
@@ -17,5 +17,6 @@ def ping() -> str:
 
 mcp.tool()(get_battery_status)
 mcp.tool()(list_directory)
+mcp.tool()(read_file)
 
 mcp.run(transport="streamable-http")

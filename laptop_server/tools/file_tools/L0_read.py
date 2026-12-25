@@ -21,6 +21,29 @@ def list_directory(path: str) -> list[str]:
 
     return entries if entries else [("Directory is empty")]
 
+def read_file(path: str, start_line: int = 1, max_chars: int = 4000) -> str:
+    """Read a UTF-8 text file starting from a specific line, capped at max_chars"""
+    target = resolve_safe_path(path)
+    if target is None:
+        return "Error: Access denied. Path is outside allowed directories or blocked."
+    if not target.exists() or not target.is_file():
+        return f"Error: File not found: {path}"
 
+    if start_line < 1:
+        start_line = 1
+
+    try:
+        with target.open("r", encoding="utf-8") as file:
+            lines = file.readlines()
+    except UnicodeDecodeError:
+        return "Error: File appears to be binary (not a UTF-8 text file)."
+    except PermissionError:
+        return "Error: Permission denied by the operating system."
+
+    #takes a list of text lines starting from a specific line number (start_line) all the way to the end of the list, and stitches them back together into one single string.
+    selected = "".join(lines[start_line - 1 :])
+    if len(selected) > max_chars:
+        return selected[:max_chars] + "\n... [truncated]"
+    return selected
 
     
