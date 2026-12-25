@@ -1,3 +1,4 @@
+from calendar import c
 import os
 from dotenv import load_dotenv
 from google import genai
@@ -6,8 +7,8 @@ from mcp import Client, types as mcp_types
 
 load_dotenv()
 
-ai = genai.Client(api_key=os.getenv("GEMINI_API_KEY")) 
 #Analogus to model = ChatGoogleGenerativeAI(model="gemini-3.5-flash") in langchain, the above line initializes the Google Generative AI client with the API key from the environment variables, though the model selection is still left.
+ai = genai.Client(api_key=os.getenv("GEMINI_API_KEY")) 
 MODEL_NAME = "gemini-3.5-flash-lite"  # Specify the model name here
 
 def send_mcp_tools_to_llm(mcp_tools) -> list:
@@ -146,12 +147,45 @@ async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, m
     #The final response needs config because the LLM needs to know what tools are available for further processing of the conversation. The config contains the list of tools (function declarations) that can be used by the LLM to generate a response based on the conversation.
     return final_response.text
 
+MAX_HISTORY = 10
+conversation_history = []
+
+def summarize_history(history: list[str]) -> str:
+    """Ask Gemini to compress the current conversation history into a short summary."""
+    joined_history = "\n".join(history)
+    prompt = (
+        "Summarize the following conversation concisely, keeping key facts, decisions, file paths, and context needed to continue the chat:\n\n"
+        f"{joined_history}"
+    )
+
+    response = ai.models.generate_content(
+        model=MODEL_NAME, 
+        contents=prompt,
+    )
+    return response.text.strip if response.text() else ""
+
+def add_to_history(role: str, message: str):
+    """Append a message and trigger summarization once 10 entries are reached."""
+    global conversation_history #as conversation_history is global there is no need of returning it in a variable
+    conversation_history.append(f"{role}: {message}")
+    if len(conversation_history) >= MAX_HISTORY:
+        summary = summarize_history(conversation_history)
+        # Put the summary at index 0 so new messages fill starting at index 1
+        conversation_history = [f"Summary of earlier conversation: {summary}"]
+
 async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
-    """Send a prompt to Gemini, run an MCP tool if requested, and return the reply."""
+    """Send a prompt to Gemini with a conversation history, run an MCP tool if requested, and return the reply."""
     # GenerateContentConfig configures how the LLM generates a response. It includes parameters such as temperature, max_output_tokens, system_instruction, stop_sequences, and the list of tools (function declarations) available to the LLM. (The model name is passed separately to generate_content.)
     config = types.GenerateContentConfig(tools=mcp_tools)
 
-    result_1 = await get_llm_instructions(mcp_tools, user_prompt, config)
+    if conversation_history:
+        prompt_with_context = "\n".join(
+            conversation_history + [f"User: {user_prompt}"]
+        )
+    else:
+        prompt_with_context = user_prompt
+
+    result_1 = await get_llm_instructions(mcp_tools, prompt_with_context, config)
 
     mcp_tool_call = result_1.candidates[0].content.parts[0].function_call
     if not mcp_tool_call:
@@ -160,8 +194,11 @@ async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
 
     mcp_tool_output = await run_mcp_tool(mcp_client, mcp_tool_call)
 
-    final_response = await send_mcp_tool_result_to_llm(user_prompt, result_1, mcp_tool_call.name, mcp_tool_output, config)
+    final_response = await send_mcp_tool_result_to_llm(prompt_with_context, result_1, mcp_tool_call.name, mcp_tool_output, config)
 
+    add_to_history("User", user_prompt)
+    add_to_history("Sloth", final_response or "")
     return final_response
     
+
 
