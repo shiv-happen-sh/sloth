@@ -46,4 +46,23 @@ def read_file(path: str, start_line: int = 1, max_chars: int = 4000) -> str:
         return selected[:max_chars] + "\n... [truncated]"
     return selected
 
-    
+def get_file_info(path: str) -> dict | str:
+    """Return basic metadata for a file or folder without reading its contents."""
+    target = resolve_safe_path(path)
+    if target is None:
+        return "Error: Access denied. Path is outside allowed directories or blocked."
+    if not target.exists():
+        return f"Error: Path not found: {path}"
+
+    stats = target.stat()
+    modified = datetime.fromtimestamp(stats.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+
+    return {
+        "name": target.name,
+        "type": "directory" if target.is_dir() else "file",
+        "extension": target.suffix if target.is_file() else None,
+        "size_bytes": stats.st_size,
+        "modified_at": modified,
+        "full_path": str(target),
+    }
+
