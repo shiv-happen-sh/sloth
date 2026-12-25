@@ -66,3 +66,23 @@ def get_file_info(path: str) -> dict | str:
         "full_path": str(target),
     }
 
+def search_files(directory: str, pattern: str, max_results: int = 25) -> list[str]:
+    """Search recursively inside an allowed directory using a glob pattern (e.g., '*.pdf')."""
+    base = resolve_safe_path(directory)
+    if base is None:
+        return ["Error: Access denied. Directory is outside allowed directories or blocked."]
+    if not base.exists() or not base.is_dir():
+        return [f"Error: Directory not found: {directory}"]
+
+    matches = []
+    for item in base.rglob(pattern):
+        # Skip anything blocked or pointing outside ALLOWED_DIRS via symlinks
+        if resolve_safe_path(str(item)) is None:
+            continue
+        matches.append(str(item.relative_to(base)))
+        if len(matches) >= max_results:
+            break
+
+    return matches if matches else [f"No files matching '{pattern}' found."]
+
+
