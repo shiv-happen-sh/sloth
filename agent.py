@@ -1,4 +1,3 @@
-from calendar import c
 import os
 from dotenv import load_dotenv
 from google import genai
@@ -31,14 +30,14 @@ def send_mcp_tools_to_llm(mcp_tools) -> list:
     return [types.Tool(function_declarations=declarations)]
 
 # 1.
-async def get_llm_instructions(mcp_tools: list, user_prompt: str, config):
+async def get_llm_instructions(content, config):
     """Send a prompt to Gemini, get instructions regarding the prompt"""
 
     #Create a request to the LLM with the user prompt and the list of tools available on the MCP server.
-    #Ask llm what to do with the user prompt and the list of tools available on the MCP server. The LLM will decide whether to call a tool or generate a response based on the user prompt and the available tools.
+    #Ask llm what to do with the user prompt and the list of tools available on the MCP server(The list of tools is passed on along with the config itself). The LLM will decide whether to call a tool or generate a response based on the user prompt and the available tools.
     result_1 = ai.models.generate_content(
         model=MODEL_NAME,
-        contents=user_prompt, 
+        contents=content, 
         config=config,
     )
 
@@ -73,7 +72,10 @@ async def run_mcp_tool(mcp_client: Client, mcp_tool_call):
 
     #Call the requested tool from the MCP server using the mcp_client instance and return the result.
     mcp_tool_result = await mcp_client.call_tool(mcp_tool_name, mcp_tool_args)
-
+    if mcp_tool_result.is_error:
+        texts = [c.text for c in mcp_tool_result.content if isinstance(c, mcp_types.TextContent)]
+        return {"error": " ".join(texts) or "tool failed"}
+    
     if mcp_tool_result.structured_content is not None:
         #If the server returns a structured output, it will look something like this:  
             # mcp_tool_result = CallToolResult(
@@ -110,12 +112,13 @@ async def run_mcp_tool(mcp_client: Client, mcp_tool_call):
                 text_content.append(item.text)
         mcp_tool_output = text_content
         return mcp_tool_output
-    
+
     #In our case, the server is in our control, and thus most of the times it returns a structured output, but in case of any error or unexpected behavior, the server might return a text response instead of a structured output. Thus, we handle both cases here.
 
 # 3.
+
 async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, mcp_tool_name: str, mcp_tool_output, config):
-    """Send the result of the executed MCP tool back to Gemini for further processing."""
+    """[NOT IN USE AS OF DEC 25, 2026] Send the result of the executed MCP tool back to Gemini for further processing."""
 
     #types.Content is a class that represents the content of a message in the Gemini model. It can be used to create messages with different roles (user, model, system) and different types of content (text, function call, etc.). In this case, we are creating a user message with the user prompt as text content.
     #types.Part is a class that represents a part of the content of a message in the Gemini model. It can be used to create different types of content (text, function call, etc.) and add them to the message. In this case, we are creating a text part with the user prompt as text content.
@@ -148,6 +151,7 @@ async def send_mcp_tool_result_to_llm(user_prompt: str, instructions_from_llm, m
     return final_response.text
 
 MAX_HISTORY = 10
+MAX_TOOL_STEPS = 10
 conversation_history = []
 
 def summarize_history(history: list[str]) -> str:
@@ -162,7 +166,7 @@ def summarize_history(history: list[str]) -> str:
         model=MODEL_NAME, 
         contents=prompt,
     )
-    return response.text.strip if response.text() else ""
+    return response.text.strip() if response.text else ""
 
 def add_to_history(role: str, message: str):
     """Append a message and trigger summarization once 10 entries are reached."""
@@ -185,19 +189,90 @@ async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
     else:
         prompt_with_context = user_prompt
 
-    result_1 = await get_llm_instructions(mcp_tools, prompt_with_context, config)
+    conversation = [
+        types.Content(
+            role="user",
+            parts=[types.Part.from_text(text=prompt_with_context)],
+        )
+    ]
 
-    mcp_tool_call = result_1.candidates[0].content.parts[0].function_call
-    if not mcp_tool_call:
-        # If no tool is requested, return the LLM's text response.
-        return result_1.candidates[0].content.parts[0].text
+    final_response = None
 
-    mcp_tool_output = await run_mcp_tool(mcp_client, mcp_tool_call)
+    for step in range(MAX_TOOL_STEPS):
+        result = await get_llm_instructions(conversation, config)
 
-    final_response = await send_mcp_tool_result_to_llm(prompt_with_context, result_1, mcp_tool_call.name, mcp_tool_output, config)
+        #A view of how result can look
+        #{
+        #   "candidates": [
+        #     {
+        #       "content": {
+        #         "role": "model",
+        #         "parts": [
+        #           {
+        #             "text": "Let me check that directory for you."
+        #           },
+        #           {
+        #             "functionCall": {
+        #               "name": "list_directory",
+        #               "args": {
+        #                 "path": "~/Desktop/sloth"
+        #               }
+        #             }
+        #           }
+        #         ]
+        #       }
+        #     }
+        #   ]
+        # }
+
+        model_content = result.candidates[0].content
+
+        tool_calls = []
+
+        for part in model_content.parts:
+            if part.function_call:
+                tool_calls.append(part.function_call)
+    
+        if not tool_calls:
+            text_parts = []
+
+            for part in model_content.parts:
+                if part.text:
+                    text_parts.append(part.text)
+
+            if text_parts:
+                final_response = "\n".join(text_parts).strip()
+            else:
+                final_response = None
+
+            break
+        
+        conversation.append(model_content)
+
+        tool_response_parts = []
+        for mcp_tool_call in tool_calls:
+            mcp_tool_output = await run_mcp_tool(mcp_client, mcp_tool_call)
+    
+            tool_response_parts.append(
+                types.Part.from_function_response(
+                    name=mcp_tool_call.name,
+                    response={"result":mcp_tool_output},
+                )
+            )
+
+        conversation.append(
+            types.Content(
+                role="user",
+                parts=tool_response_parts
+            )
+        )
+
+    if not final_response:
+        final_response = f"I hit my {MAX_TOOL_STEPS}-step tool limit before finishing that request."
 
     add_to_history("User", user_prompt)
     add_to_history("Sloth", final_response or "")
+    
     return final_response
     
 
