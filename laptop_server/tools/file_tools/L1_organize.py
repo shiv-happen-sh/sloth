@@ -81,4 +81,40 @@ def rename_path(path: str, new_name: str) -> dict:
         "dst": str(destination),
         "message": "Renamed successfully.",
     }
-def copy_path():    
+
+def copy_path(src: str, dst: str) -> dict:
+    """Copy a file or directory from src to dst inside the allowed root."""
+    source =resolve_safe_path(src)
+    destination =resolve_safe_path(dst)
+
+    if not source.exists():
+        raise FileNotFoundError(f"Source path does not exist: {source}")
+
+    # If dst is an existing directory, copy the source inside it
+    # (keeping the original file/folder name)
+    if destination.exists() and destination.is_dir():
+        destination = destination / source.name
+
+    # Prevent overwriting an existing file or folder
+    if destination.exists():
+        raise FileExistsError(f"Destination already exists: {destination}")
+
+    # Make sure the destination's parent directory exists
+    if not destination.parent.exists():
+        raise FileNotFoundError(f"Destination parent directory does not exist: {destination.parent}")
+
+    # Copy either a directory tree or a single file (preserving metadata)
+    if source.is_dir():
+        # Prevent copying a folder into itself (e.g., copy("a", "a/b"))
+        if destination.resolve().is_relative_to(source.resolve()):
+            raise ValueError("Cannot copy a directory into itself.")
+        shutil.copytree(str(source), str(destination))
+    else:
+        shutil.copy2(str(source), str(destination))
+
+    return {
+        "status": "copied",
+        "src": str(source),
+        "dst": str(destination),
+        "message": "Copied successfully.",
+    }
