@@ -3,7 +3,7 @@ from pathlib import Path
 from tools.file_tools.safety import resolve_safe_path
 
 def create_directory(path: str) -> dict:
-        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
     """Create a directory (and any missing parent directories).
 
     Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
@@ -33,7 +33,7 @@ def create_directory(path: str) -> dict:
     }
  
 def move_path(src: str, dst: str) -> dict:
-        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
     """Move a file or directory from src to dst.
 
     Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
@@ -76,7 +76,7 @@ def move_path(src: str, dst: str) -> dict:
 
 
 def rename_path(path: str, new_name: str) -> dict:
-        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
     """Rename a file or directory in place.
 
     Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
