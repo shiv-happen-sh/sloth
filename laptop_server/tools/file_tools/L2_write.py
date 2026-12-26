@@ -66,3 +66,47 @@ def append_to_file(path: str, content: str) -> dict:
         "bytes_appended": len(content.encode("utf-8")),
         "message": "Content appended successfully.",
     }
+
+def replace_in_file(path: str, old_text: str, new_text: str) -> dict:
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Replace an exact snippet of text inside an existing file.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop/script.py') for top-level user folders
+    instead of relative paths. Only replaces the text if old_text appears
+    exactly once in the file, to avoid unintended edits.
+    """
+    target = resolve_safe_path(path)
+    if target is None:
+        raise PermissionError(
+            f"Access denied: '{path}'. Allowed directories are ~/Desktop, ~/Downloads, and ~/Documents."
+        )
+
+    if not target.exists():
+        raise FileNotFoundError(f"File does not exist: {target}")
+
+    if target.is_dir():
+        raise IsADirectoryError(f"Path is a directory, not a file: {target}")
+
+    if not old_text:
+        raise ValueError("old_text cannot be empty.")
+
+    original_text = target.read_text(encoding="utf-8")
+    match_count = original_text.count(old_text)
+
+    if match_count == 0:
+        raise ValueError("old_text was not found in the file.")
+
+    if match_count > 1:
+        raise ValueError(
+            f"old_text appeared {match_count} times. Provide more surrounding context so it matches only once."
+        )
+
+    updated_text = original_text.replace(old_text, new_text, 1)
+    target.write_text(updated_text, encoding="utf-8")
+
+    return {
+        "status": "updated",
+        "path": str(target),
+        "message": "Text replaced successfully.",
+    }
