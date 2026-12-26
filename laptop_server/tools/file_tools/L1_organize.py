@@ -6,6 +6,9 @@ def create_directory(path: str) -> dict:
     """Create a directory (and any missing parent directories) inside the allowed root."""
     target = resolve_safe_path(path)
 
+    if target is None:
+        raise PermissionError(f"Access denied: '{path}' is outside allowed directories or blocked.")
+    
     if target.exists():
         if target.is_dir():
             return {
@@ -26,8 +29,13 @@ def create_directory(path: str) -> dict:
 def move_path(src: str, dst: str) -> dict:
     """Move a file or directory from src to dst inside the allowed root."""
     source = resolve_safe_path(src)
+    if source is None:
+        raise PermissionError(f"Access denied: '{src}' is outside allowed directories or blocked.")
+    
     destination = resolve_safe_path(dst)
-
+    if destination is None:
+        raise PermissionError(f"Access denied: '{dst}' is outside allowed directories or blocked.")
+    
     if not source.exists():
         raise FileNotFoundError(f"Source path does not exist: {source}")
 
@@ -57,7 +65,9 @@ def move_path(src: str, dst: str) -> dict:
 def rename_path(path: str, new_name: str) -> dict:
     """Rename a file or directory in place inside the allowed root."""
     source = resolve_safe_path(path)
-
+    if source is None:
+        raise PermissionError(f"Access denied: '{path}' is outside allowed directories or blocked.")
+    
     if not source.exists():
         raise FileNotFoundError(f"Path does not exist: {source}")
 
@@ -69,7 +79,9 @@ def rename_path(path: str, new_name: str) -> dict:
     destination = source.parent / clean_name
 
     destination = resolve_safe_path(str(destination))
-
+    if destination is None:
+        raise PermissionError(f"Access denied: '{clean_name}' is outside allowed directories or blocked.")
+    
     if destination.exists():
         raise FileExistsError(f"Cannot rename: '{clean_name}' already exists in {source.parent}")
 
@@ -85,7 +97,12 @@ def rename_path(path: str, new_name: str) -> dict:
 def copy_path(src: str, dst: str) -> dict:
     """Copy a file or directory from src to dst inside the allowed root."""
     source =resolve_safe_path(src)
+    if source is None:
+        raise PermissionError(f"Access denied: '{src}' is outside allowed directories or blocked.")
+    
     destination =resolve_safe_path(dst)
+    if destination is None:
+        raise PermissionError(f"Access denied: '{dst}' is outside allowed directories or blocked.")
 
     if not source.exists():
         raise FileNotFoundError(f"Source path does not exist: {source}")
