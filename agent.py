@@ -1,4 +1,5 @@
 import os
+import platform
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -180,7 +181,10 @@ def add_to_history(role: str, message: str):
 async def ask_llm(mcp_client: Client, mcp_tools: list, user_prompt: str):
     """Send a prompt to Gemini with a conversation history, run an MCP tool if requested, and return the reply."""
     # GenerateContentConfig configures how the LLM generates a response. It includes parameters such as temperature, max_output_tokens, system_instruction, stop_sequences, and the list of tools (function declarations) available to the LLM. (The model name is passed separately to generate_content.)
-    config = types.GenerateContentConfig(tools=mcp_tools)
+    config = types.GenerateContentConfig(
+        tools=mcp_tools,
+        system_instruction=f"You are Sloth, running directly on the user's {platform.platform()} laptop.",
+    )
 
     if conversation_history:
         prompt_with_context = "\n".join(
