@@ -3,7 +3,13 @@ from pathlib import Path
 from tools.file_tools.safety import resolve_safe_path
 
 def list_directory(path: str) -> list[str]:
-    """List files and folders inside the directory."""
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """List files and subdirectories inside a directory.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop') for top-level user folders
+    instead of relative paths like 'Desktop' or '.'.
+    """
     target = resolve_safe_path(path)
 
     if target is None:
@@ -22,7 +28,13 @@ def list_directory(path: str) -> list[str]:
     return entries if entries else [("Directory is empty")]
 
 def read_file(path: str, start_line: int = 1, max_chars: int = 4000) -> str:
-    """Read a UTF-8 text file starting from a specific line, capped at max_chars"""
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Read and return the contents of a text file.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Documents/notes.txt') for top-level user folders
+    instead of relative paths.
+    """
     target = resolve_safe_path(path)
     if target is None:
         return "Error: Access denied. Path is outside allowed directories or blocked."

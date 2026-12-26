@@ -3,7 +3,13 @@ from pathlib import Path
 from tools.file_tools.safety import resolve_safe_path
 
 def create_directory(path: str) -> dict:
-    """Create a directory (and any missing parent directories) inside the allowed root."""
+        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Create a directory (and any missing parent directories).
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop/my_folder') for top-level user folders
+    instead of relative paths like 'Desktop/my_folder'.
+    """
     target = resolve_safe_path(path)
 
     if target is None:
@@ -27,7 +33,14 @@ def create_directory(path: str) -> dict:
     }
  
 def move_path(src: str, dst: str) -> dict:
-    """Move a file or directory from src to dst inside the allowed root."""
+        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Move a file or directory from src to dst.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop/file.txt', '~/Documents/archive') for top-level
+    user folders instead of relative paths. If dst is an existing directory, src is
+    moved inside it. Does not overwrite existing files or directories.
+    """
     source = resolve_safe_path(src)
     if source is None:
         raise PermissionError(f"Access denied: '{src}' is outside allowed directories or blocked.")
@@ -63,7 +76,15 @@ def move_path(src: str, dst: str) -> dict:
 
 
 def rename_path(path: str, new_name: str) -> dict:
-    """Rename a file or directory in place inside the allowed root."""
+        #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Rename a file or directory in place.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop/old_name.txt') for top-level user folders
+    instead of relative paths. Provide only the new file or folder name for
+    new_name (no path separators like '/' or '\\'). Does not overwrite existing items.
+    """
+
     source = resolve_safe_path(path)
     if source is None:
         raise PermissionError(f"Access denied: '{path}' is outside allowed directories or blocked.")
@@ -95,7 +116,14 @@ def rename_path(path: str, new_name: str) -> dict:
     }
 
 def copy_path(src: str, dst: str) -> dict:
-    """Copy a file or directory from src to dst inside the allowed root."""
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Copy a file or directory from src to dst.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Desktop/file.txt', '~/Downloads/backup') for top-level
+    user folders instead of relative paths. If dst is an existing directory, src is
+    copied inside it. Does not overwrite existing files or directories.
+    """
     source =resolve_safe_path(src)
     if source is None:
         raise PermissionError(f"Access denied: '{src}' is outside allowed directories or blocked.")
