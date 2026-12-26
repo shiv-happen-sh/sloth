@@ -1,5 +1,4 @@
 from mcp.server import MCPServer
-from laptop_server.tools.file_tools.L2_write import write_file
 from tools.system import get_battery_status
 from tools.file_tools.L0_read import list_directory, read_file, get_file_info, search_files
 from tools.file_tools.L1_organize import create_directory, move_path, copy_path, rename_path
