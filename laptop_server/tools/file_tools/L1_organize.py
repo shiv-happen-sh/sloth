@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from file_tools.safety import resolve_safe_path
+from safety import resolve_safe_path
 
 def create_directory(path: str) -> dict:
     """Create a directory (and any missing parent directories) inside the allowed root."""
