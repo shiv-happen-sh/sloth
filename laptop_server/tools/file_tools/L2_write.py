@@ -37,3 +37,32 @@ def write_file(path: str, content: str, overwrite: bool = False) -> dict:
         "message": "File written successfully.",
     }
 
+def append_to_file(path: str, content: str) -> dict:
+    #RIGHT NOW THE ALLOWED DIRECTORIES ARE HARDCODED, FUTURE VERSIONS (IF THEY COME) WILL INCLUDE A BETTER WAY
+    """Append text to the end of an existing text file.
+
+    Allowed directories: ~/Desktop, ~/Downloads, ~/Documents.
+    Use '~' paths (e.g., '~/Documents/todo.txt') for top-level user folders
+    instead of relative paths. The file must already exist.
+    """
+    target = resolve_safe_path(path)
+    if target is None:
+        raise PermissionError(
+            f"Access denied: '{path}'. Allowed directories are ~/Desktop, ~/Downloads, and ~/Documents."
+        )
+
+    if not target.exists():
+        raise FileNotFoundError(f"File does not exist: {target}")
+
+    if target.is_dir():
+        raise IsADirectoryError(f"Path is a directory, not a file: {target}")
+
+    with target.open("a", encoding="utf-8") as file:
+        file.write(content)
+
+    return {
+        "status": "appended",
+        "path": str(target),
+        "bytes_appended": len(content.encode("utf-8")),
+        "message": "Content appended successfully.",
+    }
