@@ -2,6 +2,7 @@ import platform
 import shutil
 import time
 import psutil
+import socket
 
 
 def get_system_status() -> dict:
@@ -60,3 +61,51 @@ def get_top_processes(limit: int = 5) -> list[dict]:
 
     processes.sort(key=lambda item: item["memory_percent"], reverse=True)
     return processes[: max(1, min(limit, 20))]
+
+"""[THE BELOW FUNCTION ISN'T REVIEWED]"""
+#This is written by AI and still needs a review
+def get_network_info() -> dict:
+    """Get the laptop's hostname, active network interfaces (IP addresses), and total data sent/received."""
+
+    hostname = socket.gethostname()
+    addresses = psutil.net_if_addrs()
+    stats = psutil.net_if_stats()
+    io_counters = psutil.net_io_counters()
+
+    interfaces = []
+    for name, addr_list in addresses.items():
+        nic_stats = stats.get(name)
+        is_up = nic_stats.isup if nic_stats else False
+
+        # Skip disconnected interfaces and loopback to keep the output concise for the LLM
+        if not is_up or name == "lo":
+            continue
+
+        ipv4 = None
+        ipv6 = None
+        for addr in addr_list:
+            if addr.family == socket.AF_INET:
+                ipv4 = addr.address
+            elif addr.family == socket.AF_INET6 and not ipv6:
+                ipv6 = addr.address
+
+        # Only include interfaces that actually have an IP address
+        if ipv4 or ipv6:
+            interfaces.append(
+                {
+                    "interface": name,
+                    "is_up": is_up,
+                    "speed_mbps": nic_stats.speed if nic_stats else 0,
+                    "ipv4": ipv4,
+                    "ipv6": ipv6,
+                }
+            )
+
+    return {
+        "hostname": hostname,
+        "interfaces": interfaces,
+        "traffic": {
+            "sent_mb": round(io_counters.bytes_sent / (1024**2), 2),
+            "received_mb": round(io_counters.bytes_recv / (1024**2), 2),
+        },
+    }
