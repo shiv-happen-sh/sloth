@@ -1,14 +1,20 @@
+"""Read-only and safe functions"""
+import ipaddress
 import platform
 import shutil
-import time
-import psutil
 import socket
+import time
+from pathlib import Path
+import psutil
 
+"""FUNCTIONS ARE NOT REVIEWED YET"""
 
 def get_system_status() -> dict:
     """Get a snapshot of the laptop's CPU, RAM, disk space, battery, and uptime."""
     memory = psutil.virtual_memory()
-    disk = shutil.disk_usage("/")
+    # Resolves to '/' on Linux/macOS and 'C:\\' (or the user's home drive) on Windows
+    root_path = Path.home().anchor or "/"
+    disk = shutil.disk_usage(root_path)
     battery = psutil.sensors_battery()
 
     uptime_seconds = int(time.time() - psutil.boot_time())
@@ -24,6 +30,7 @@ def get_system_status() -> dict:
             "percent": memory.percent,
         },
         "disk": {
+            "mount": root_path,
             "free_gb": round(disk.free / (1024**3), 2),
             "total_gb": round(disk.total / (1024**3), 2),
             "percent_used": round((disk.used / disk.total) * 100, 1),
@@ -62,11 +69,9 @@ def get_top_processes(limit: int = 5) -> list[dict]:
     processes.sort(key=lambda item: item["memory_percent"], reverse=True)
     return processes[: max(1, min(limit, 20))]
 
-"""[THE BELOW FUNCTION ISN'T REVIEWED]"""
-#This is written by AI and still needs a review
+
 def get_network_info() -> dict:
     """Get the laptop's hostname, active network interfaces (IP addresses), and total data sent/received."""
-
     hostname = socket.gethostname()
     addresses = psutil.net_if_addrs()
     stats = psutil.net_if_stats()
@@ -77,29 +82,43 @@ def get_network_info() -> dict:
         nic_stats = stats.get(name)
         is_up = nic_stats.isup if nic_stats else False
 
-        # Skip disconnected interfaces and loopback to keep the output concise for the LLM
-        if not is_up or name == "lo":
+        if not is_up:
             continue
 
         ipv4 = None
         ipv6 = None
+        is_loopback = False
+
         for addr in addr_list:
+            if addr.family not in (socket.AF_INET, socket.AF_INET6):
+                continue
+
+            # Strip zone identifiers on IPv6 addresses (e.g. 'fe80::1%eth0') before parsing
+            raw_ip = addr.address.split("%")[0]
+            try:
+                if ipaddress.ip_address(raw_ip).is_loopback:
+                    is_loopback = True
+                    break
+            except ValueError:
+                continue
+
             if addr.family == socket.AF_INET:
                 ipv4 = addr.address
             elif addr.family == socket.AF_INET6 and not ipv6:
                 ipv6 = addr.address
 
-        # Only include interfaces that actually have an IP address
-        if ipv4 or ipv6:
-            interfaces.append(
-                {
-                    "interface": name,
-                    "is_up": is_up,
-                    "speed_mbps": nic_stats.speed if nic_stats else 0,
-                    "ipv4": ipv4,
-                    "ipv6": ipv6,
-                }
-            )
+        if is_loopback or (not ipv4 and not ipv6):
+            continue
+
+        interfaces.append(
+            {
+                "interface": name,
+                "is_up": is_up,
+                "speed_mbps": nic_stats.speed if nic_stats else 0,
+                "ipv4": ipv4,
+                "ipv6": ipv6,
+            }
+        )
 
     return {
         "hostname": hostname,
