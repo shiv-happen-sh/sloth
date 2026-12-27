@@ -4,6 +4,7 @@ from tools.file_tools.L0_read import list_directory, read_file, get_file_info, s
 from tools.file_tools.L1_organize import create_directory, move_path, copy_path, rename_path
 from tools.file_tools.L2_write import write_file, append_to_file, replace_in_file
 from tools.file_tools.L3_delete import send2trash, delete_directory, delete_file
+from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 
 mcp = MCPServer("Sloth_Laptop")
 
@@ -33,5 +34,8 @@ mcp.tool()(replace_in_file)
 mcp.tool()(send2trash)
 mcp.tool()(delete_file)
 mcp.tool()(delete_directory)
+mcp.tool()(get_top_processes)
+mcp.tool()(get_system_status)
+mcp.tool()(get_network_info)
 
 mcp.run(transport="streamable-http")
