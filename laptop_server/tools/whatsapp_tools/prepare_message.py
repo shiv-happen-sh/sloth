@@ -24,8 +24,6 @@
 #
 #   mcp = FastMCP("laptop")
 #   mcp.tool()(prepare_whatsapp_message)
-#
-# Risk table entry: prepare_whatsapp_message | laptop | L1
 
 from tools.whatsapp_tools.session import (
     RISK_LEVEL,
