@@ -1,4 +1,6 @@
+import os
 from pathlib import Path
+import requests
 
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB Telegram Bot API limit
 
@@ -7,9 +9,9 @@ BLOCKED_FILE_NAMES = {".env", ".env.local", "id_rsa", "id_ed25519", "credentials
 
 
 def send_file(path: str) -> dict:
-    """Validate a local file so bot.py can send it to Telegram.
+    """Validate a local file and send it directly to Telegram.
 
-    Returns file metadata on success, or {"status": "error", "error": ...}.
+    Returns upload metadata on success, or {"status": "error", "error": ...}.
     """
     raw = (path or "").strip()
     if not raw:
@@ -37,8 +39,28 @@ def send_file(path: str) -> dict:
         size_mb = round(size_bytes / (1024 * 1024), 1)
         return {"status": "error", "error": f"File too large ({size_mb} MB, max 50 MB)."}
 
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("ALLOWED_USER_ID")
+    if not token or not chat_id:
+        return {"status": "error", "error": "Missing TELEGRAM_BOT_TOKEN or ALLOWED_USER_ID in environment."}
+
+    url = f"https://api.telegram.org/bot{token}/sendDocument"
+    try:
+        with open(file_path, "rb") as f:
+            resp = requests.post(
+                url,
+                data={"chat_id": chat_id},
+                files={"document": (file_path.name, f)},
+                timeout=60,
+            )
+    except requests.RequestException as e:
+        return {"status": "error", "error": f"Failed to reach Telegram API: {e}"}
+
+    if not resp.ok:
+        return {"status": "error", "error": f"Telegram upload failed: {resp.text}"}
+
     return {
-        "status": "ready",
+        "status": "sent",
         "path": str(file_path),
         "filename": file_path.name,
         "size_bytes": size_bytes,
