@@ -6,6 +6,7 @@ from tools.file_tools.L2_write import write_file, append_to_file, replace_in_fil
 from tools.file_tools.L3_delete import send2trash, delete_directory, delete_file
 from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 from tools.system_tools.L1_desktop import get_clipboard, set_clipboard, open_url
+from.tools.system_tools import take_screenshot
 
 mcp = MCPServer("Sloth_Laptop")
 
@@ -41,5 +42,6 @@ mcp.tool()(get_network_info)
 mcp.tool()(get_clipboard)
 mcp.tool()(set_clipboard)
 mcp.tool()(open_url)
+mcp.tool()(take_screenshot)
 
 mcp.run(transport="streamable-http")
