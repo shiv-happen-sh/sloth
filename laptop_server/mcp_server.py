@@ -8,7 +8,7 @@ from tools.file_tools.send_file import send_file
 from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 from tools.system_tools.L1_desktop import get_clipboard, set_clipboard, open_url
 from tools.whatsapp_tools.prepare_message import prepare_whatsapp_message
-from.tools.system_tools import take_screenshot
+from.tools.system_tools.take_screenshot import take_screenshot
 
 mcp = MCPServer("Sloth_Laptop")
 
