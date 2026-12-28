@@ -78,11 +78,11 @@ def start_whatsapp_pairing(
     headless: bool = True,
     timeout_seconds: int = 120,
 ) -> dict:
-    """Start WhatsApp Web pairing in a background thread and return the code immediately.
+    """Start WhatsApp Web pairing and return an 8-character pairing code.
 
-    Returns the 8-character pairing code as soon as it appears so it can be sent
-    back via Telegram/Gemini, while the background thread keeps the browser open
-    waiting for you to enter the code on your phone and save the session.
+    IMPORTANT: When this tool returns a pairing_code, immediately show it to the
+    user and STOP calling other WhatsApp tools until the user confirms they have
+    entered the code on their phone.
     """
     cleaned_phone = _clean_phone_number(phone)
 
@@ -141,7 +141,7 @@ def start_whatsapp_pairing(
                 page.keyboard.type(local_number)
 
                 page.get_by_role("button", name="Next").click()
-                
+
                 # Grab the 8-character pairing code
                 code_container = page.locator("div[data-link-code]")
                 code_container.wait_for(state="visible", timeout=20000)
