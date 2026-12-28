@@ -8,6 +8,7 @@ from playwright.sync_api import sync_playwright
 
 PROFILE_DIR = Path.home() / ".sloth_whatsapp_profile"
 
+
 def _get_user_agent() -> str:
     """Return a desktop Chrome User-Agent matching the current OS."""
     os_name = platform.system()
@@ -75,7 +76,7 @@ def setup_whatsapp_login(timeout_seconds: int = 120) -> dict:
 
 def start_whatsapp_pairing(
     phone: str,
-    headless: bool = True,
+    headless: bool = False,
     timeout_seconds: int = 120,
 ) -> dict:
     """Start WhatsApp Web pairing and return an 8-character pairing code.
@@ -140,7 +141,15 @@ def start_whatsapp_pairing(
                 page.keyboard.press("End")
                 page.keyboard.type(local_number)
 
-                page.get_by_role("button", name="Next").click()
+                # Submit the phone number using JS click (avoids viewport issues)
+                next_btn = page.get_by_role("button", name="Next")
+                next_btn.wait_for(state="visible", timeout=10000)
+                next_btn.evaluate("el => el.click()")
+
+                # Fallback: also press Enter in case Next wasn't triggered by JS click
+                page.wait_for_timeout(1000)
+                if not page.locator("div[data-link-code]").is_visible():
+                    page.keyboard.press("Enter")
 
                 # Grab the 8-character pairing code
                 code_container = page.locator("div[data-link-code]")

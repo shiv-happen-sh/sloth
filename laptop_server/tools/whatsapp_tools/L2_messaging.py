@@ -14,7 +14,7 @@ def send_whatsapp_message(
     phone: str,
     message: str,
     confirm: bool = False,
-    headless: bool = True,
+    headless: bool = False, #Turn to true if u don't want the whatsapp screen to be visible
 ) -> dict:
     """Send a WhatsApp message to a phone number via WhatsApp Web.
 
