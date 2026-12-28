@@ -6,6 +6,8 @@ from tools.file_tools.L2_write import write_file, append_to_file, replace_in_fil
 from tools.file_tools.L3_delete import send2trash, delete_directory, delete_file
 from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 from tools.system_tools.L1_desktop import get_clipboard, set_clipboard, open_url
+from tools.whatsapp_tools.session import start_whatsapp_pairing
+from tools.whatsapp_tools.L2_messaging import send_whatsapp_message
 
 mcp = MCPServer("Sloth_Laptop")
 
@@ -41,5 +43,7 @@ mcp.tool()(get_network_info)
 mcp.tool()(get_clipboard)
 mcp.tool()(set_clipboard)
 mcp.tool()(open_url)
+mcp.tool()(start_whatsapp_pairing)
+mcp.tool()(send_whatsapp_message)
 
 mcp.run(transport="streamable-http")
