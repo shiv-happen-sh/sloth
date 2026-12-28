@@ -1,12 +1,12 @@
 import platform
 import re
+import threading
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 PROFILE_DIR = Path.home() / ".sloth_whatsapp_profile"
-
 
 def _get_user_agent() -> str:
     """Return a desktop Chrome User-Agent matching the current OS."""
@@ -73,81 +73,93 @@ def setup_whatsapp_login(timeout_seconds: int = 120) -> dict:
     }
 
 
-def login_with_pairing_code(
+def start_whatsapp_pairing(
     phone: str,
     headless: bool = True,
-    on_code=None,
     timeout_seconds: int = 120,
 ) -> dict:
-    """Re-link WhatsApp Web remotely using an 8-character pairing code.
+    """Start WhatsApp Web pairing in a background thread and return the code immediately.
 
-    If `on_code` callback is provided, it receives the code immediately so your
-    Telegram bot can message it to you while this function waits for you to
-    confirm on your phone.
+    Returns the 8-character pairing code as soon as it appears so it can be sent
+    back via Telegram/Gemini, while the background thread keeps the browser open
+    waiting for you to enter the code on your phone and save the session.
     """
     cleaned_phone = _clean_phone_number(phone)
 
-    with sync_playwright() as p:
-        context = _launch_context(p, headless=headless)
-        page = context.pages[0] if context.pages else context.new_page()
+    result = {}
+    ready_event = threading.Event()
 
-        try:
-            page.goto("https://web.whatsapp.com", wait_until="domcontentloaded", timeout=60000)
+    def _run_pairing():
+        with sync_playwright() as p:
+            context = _launch_context(p, headless=headless)
+            page = context.pages[0] if context.pages else context.new_page()
 
-            # If already logged in, return early
             try:
-                page.locator("#pane-side").wait_for(state="visible", timeout=8000)
-                return {
-                    "status": "already_logged_in",
-                    "message": "WhatsApp session is already active.",
-                }
-            except PlaywrightTimeoutError:
-                pass
+                page.goto("https://web.whatsapp.com", wait_until="domcontentloaded", timeout=60000)
 
-            # Click "Link with phone number"
-            link_btn = page.get_by_text("Link with phone number", exact=False)
-            link_btn.wait_for(state="visible", timeout=30000)
-            link_btn.click()
+                # If already logged in, no pairing needed
+                try:
+                    page.locator("#pane-side").wait_for(state="visible", timeout=8000)
+                    result["status"] = "already_logged_in"
+                    result["message"] = "WhatsApp session is already active."
+                    ready_event.set()
+                    return
+                except PlaywrightTimeoutError:
+                    pass
 
-            # Enter the phone number and submit
-            phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').first
-            phone_input.wait_for(state="visible", timeout=15000)
-            phone_input.fill(f"+{cleaned_phone}")
+                # Click "Link with phone number"
+                link_btn = page.get_by_text("Link with phone number", exact=False)
+                link_btn.wait_for(state="visible", timeout=30000)
+                link_btn.click()
 
-            next_btn = page.get_by_role("button", name="Next")
-            next_btn.click()
+                # Enter phone number and click Next
+                phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').first
+                phone_input.wait_for(state="visible", timeout=15000)
+                phone_input.fill(f"+{cleaned_phone}")
+                page.get_by_role("button", name="Next").click()
 
-            # Grab the 8-character pairing code shown on screen
-            code_container = page.locator("div[data-link-code]")
-            code_container.wait_for(state="visible", timeout=20000)
-            raw_code = code_container.get_attribute("data-link-code") or ""
-            pairing_code = raw_code.replace(",", "")
+                # Grab the 8-character pairing code
+                code_container = page.locator("div[data-link-code]")
+                code_container.wait_for(state="visible", timeout=20000)
+                raw_code = code_container.get_attribute("data-link-code") or ""
+                pairing_code = raw_code.replace(",", "")
 
-            if not pairing_code:
-                raise RuntimeError("Could not read the pairing code from WhatsApp Web.")
+                if not pairing_code:
+                    result["status"] = "error"
+                    result["message"] = "Could not read the pairing code from WhatsApp Web."
+                    ready_event.set()
+                    return
 
-            if on_code:
-                on_code(pairing_code)
-            else:
-                print(f"Enter this code on your phone: {pairing_code}")
+                # Send the code back to the main thread right away
+                result["status"] = "waiting_for_phone"
+                result["pairing_code"] = pairing_code
+                result["message"] = f"Enter this code on your phone: {pairing_code}"
+                ready_event.set()
 
-            # Wait for the user to type the code on their phone and chats to load
-            page.locator("#pane-side").wait_for(
-                state="visible",
-                timeout=timeout_seconds * 1000,
-            )
-            page.wait_for_timeout(3000)
+                # Keep the browser open in the background while you enter the code
+                page.locator("#pane-side").wait_for(
+                    state="visible",
+                    timeout=timeout_seconds * 1000,
+                )
+                page.wait_for_timeout(3000)
 
-        except PlaywrightTimeoutError as exc:
-            raise RuntimeError(
-                "Timed out during remote WhatsApp pairing-code login."
-            ) from exc
-        finally:
-            context.close()
+            except Exception as exc:
+                if not ready_event.is_set():
+                    result["status"] = "error"
+                    result["message"] = str(exc)
+                    ready_event.set()
+            finally:
+                context.close()
 
-    return {
-        "status": "saved",
-        "pairing_code": pairing_code,
-        "profile_dir": str(PROFILE_DIR),
-        "message": "WhatsApp re-linked successfully.",
-    }
+    # daemon=True ensures it won't block your server from shutting down
+    thread = threading.Thread(target=_run_pairing, daemon=True)
+    thread.start()
+
+    # Wait until the background thread grabs the code (usually ~10-20s)
+    if not ready_event.wait(timeout=60):
+        return {
+            "status": "error",
+            "message": "Timed out waiting for WhatsApp Web to generate a pairing code.",
+        }
+
+    return result
