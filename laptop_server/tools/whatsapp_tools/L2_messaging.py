@@ -58,19 +58,23 @@ def send_whatsapp_message(
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
 
-            send_button = page.locator('footer button[aria-label="Send"]')
-            send_button.wait_for(state="visible", timeout=30000)
-            send_button.click()
+            message_box = page.locator('footer div[contenteditable="true"]')
+            message_box.wait_for(state="visible", timeout=30000)
 
-            page.wait_for_timeout(2000)
+            # Give WhatsApp Web a moment to hydrate the pre-filled text
+            page.wait_for_timeout(1500)
+            message_box.click()
+            page.keyboard.press("Enter")
+
+            # Wait long enough for the message to finish syncing before closing
+            page.wait_for_timeout(5000)
+            
         except PlaywrightTimeoutError as exc:
             raise RuntimeError(
-                "Timed out waiting for WhatsApp Web send button. "
+                "Timed out waiting for WhatsApp Web chat input. "
                 "Your session may have expired (re-run setup_whatsapp_login) or the number may be invalid."
             ) from exc
-        finally:
-            context.close()
-
+        
     return {
         "status": "sent",
         "to": f"+{cleaned_phone}",
