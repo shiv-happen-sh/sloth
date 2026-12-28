@@ -1,6 +1,9 @@
 import os
 from pathlib import Path
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
 
 MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB Telegram Bot API limit
 
