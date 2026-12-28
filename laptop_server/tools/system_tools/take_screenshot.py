@@ -1,7 +1,8 @@
 import os
+import platform
+import subprocess
 import tempfile
 from pathlib import Path
-import mss
 import requests
 from dotenv import load_dotenv
 
@@ -16,10 +17,26 @@ def take_screenshot() -> dict:
         return {"status": "error", "error": "Missing TELEGRAM_BOT_TOKEN or ALLOWED_USER_ID."}
 
     temp_path = Path(tempfile.gettempdir()) / "sloth_screenshot.png"
+    os_name = platform.system()
 
     try:
-        with mss.mss() as sct:
-            sct.shot(mon=1, output=str(temp_path))
+        if os_name == "Linux":
+            subprocess.run(
+                ["gnome-screenshot", "-f", str(temp_path)],
+                check=True,
+                timeout=15,
+            )
+        elif os_name == "Darwin":
+            subprocess.run(
+                ["screencapture", "-x", str(temp_path)],
+                check=True,
+                timeout=15,
+            )
+        else:  # Windows
+            import mss
+
+            with mss.mss() as sct:
+                sct.shot(mon=1, output=str(temp_path))
 
         url = f"https://api.telegram.org/bot{token}/sendPhoto"
         with open(temp_path, "rb") as f:
