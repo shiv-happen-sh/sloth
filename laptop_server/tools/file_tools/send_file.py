@@ -1,6 +1,6 @@
 from pathlib import Path
 
-MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024  # 100 MB Telegram Bot API limit
+MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024  # 50 MB Telegram Bot API limit
 
 BLOCKED_DIR_NAMES = {".ssh", ".gnupg", ".aws", ".config", ".git", ".venv"}
 BLOCKED_FILE_NAMES = {".env", ".env.local", "id_rsa", "id_ed25519", "credentials.json"}
