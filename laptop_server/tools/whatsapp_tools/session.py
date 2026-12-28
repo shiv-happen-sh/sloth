@@ -1,198 +1,154 @@
-import platform
+# session.py - WhatsApp validation and wa.me link helpers
+#
+# Note on the filename: this used to launch Playwright and store a logged-in
+# WhatsApp Web session. We ditched all of that—no browser, no saved login,
+# no session folder. Just kept the filename so existing imports don't break.
+#
+# What it does:
+# - cleans phone numbers down to digits with a country code
+# - cleans message text (line endings, weird control chars, length cap)
+# - checks an optional recipient allowlist
+# - builds a https://wa.me/ link with the message pre-filled
+#
+# Risk level is L1: nothing gets sent by the bot. It just prepares the link
+# and you still have to read it and tap Send yourself.
+#
+# Env vars (put these in .env):
+# - WHATSAPP_DEFAULT_COUNTRY_CODE: digits only, defaults to "91" (India).
+#   Only added to bare 10-digit numbers without a country code.
+# - WHATSAPP_ALLOWED_NUMBERS: optional comma-separated list, e.g.
+#   "919876543210,+14155550123". If set, only those numbers are allowed.
+#   If empty/unset, any valid number passes.
+
+import os
 import re
-import threading
-from pathlib import Path
+import unicodedata
+from urllib.parse import quote
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
-from playwright.sync_api import sync_playwright
+# L0 read-only | L1 reversible | L2 destructive/outward | L3 money/identity
+RISK_LEVEL = "L1"
 
-PROFILE_DIR = Path.home() / ".sloth_whatsapp_profile"
+DEFAULT_COUNTRY_CODE = os.getenv("WHATSAPP_DEFAULT_COUNTRY_CODE", "91")
+ALLOWLIST_ENV_VAR = "WHATSAPP_ALLOWED_NUMBERS"
 
+# Keep links from getting huge and limit what a tricked agent can cram in
+MAX_MESSAGE_LENGTH = 1000
 
-def _get_user_agent() -> str:
-    """Return a desktop Chrome User-Agent matching the current OS."""
-    os_name = platform.system()
-    if os_name == "Windows":
-        os_token = "Windows NT 10.0; Win64; x64"
-    elif os_name == "Darwin":
-        os_token = "Macintosh; Intel Mac OS X 10_15_7"
-    else:
-        os_token = "X11; Linux x86_64"
-
-    return (
-        f"Mozilla/5.0 ({os_token}) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    )
+# E.164 max is 15 digits
+MIN_DIGITS = 8
+MAX_DIGITS = 15
 
 
-def _clean_phone_number(phone: str, default_country_code: str = "91") -> str:
-    """Strip spaces/symbols and ensure the number includes a country code."""
-    digits = re.sub(r"\D", "", phone)
-    if len(digits) == 10:
-        digits = default_country_code + digits
-    if not (10 <= len(digits) <= 15):
-        raise ValueError(f"Invalid phone number: '{phone}'")
+class WhatsAppInputError(ValueError):
+    """Raised when a phone number or message is invalid.
+
+    The tool catches this and returns {"error": ...} so the LLM gets a
+    normal readable failure instead of crashing.
+    """
+
+
+def clean_phone_number(phone: str, default_country_code: str | None = None) -> str:
+    """Turn input into digits-only with a country code (what wa.me expects).
+
+    Examples:
+    - "+91 98765 43210"  -> "919876543210"  (already international)
+    - "0091 98765 43210" -> "919876543210"  ('00' prefix = international)
+    - "98765 43210"      -> "919876543210"  (10 digits, adds default code)
+    - "09876543210"      -> "919876543210"  (strips leading 0)
+
+    If the number starts with '+' or '00', we never prepend the default code.
+    """
+    country_code = default_country_code or DEFAULT_COUNTRY_CODE
+    if not re.fullmatch(r"\d{1,3}", country_code):
+        raise WhatsAppInputError(
+            f"Invalid default country code: '{country_code}' (expected 1-3 digits)."
+        )
+
+    raw = (phone or "").strip()
+    if not raw:
+        raise WhatsAppInputError("Phone number cannot be empty.")
+
+    is_international = raw.startswith("+") or raw.startswith("00")
+    digits = re.sub(r"\D", "", raw)
+
+    if raw.startswith("00"):
+        digits = digits[2:]  # drop the '00' prefix
+
+    if not is_international:
+        digits = digits.lstrip("0")  # drop local trunk '0'
+        if len(digits) == 10:
+            digits = country_code + digits
+
+    if digits.startswith("0"):
+        raise WhatsAppInputError(f"Invalid phone number: '{phone}'.")
+    if not (MIN_DIGITS <= len(digits) <= MAX_DIGITS):
+        raise WhatsAppInputError(
+            f"Invalid phone number: '{phone}' "
+            f"(expected {MIN_DIGITS}-{MAX_DIGITS} digits including country code)."
+        )
+
     return digits
 
 
-def _launch_context(p, headless: bool):
-    """Launch a persistent Chromium context with a desktop User-Agent."""
-    PROFILE_DIR.mkdir(parents=True, exist_ok=True)
-    return p.chromium.launch_persistent_context(
-        user_data_dir=str(PROFILE_DIR),
-        headless=headless,
-        user_agent=_get_user_agent(),
-        viewport={"width": 1280, "height": 900},
-        args=["--disable-blink-features=AutomationControlled"],
-    )
+def clean_message(message: str) -> str:
+    """Clean up and validate message text.
 
-
-def setup_whatsapp_login(timeout_seconds: int = 120) -> dict:
-    """Open WhatsApp Web in a visible window to scan the QR code manually."""
-    with sync_playwright() as p:
-        context = _launch_context(p, headless=False)
-        page = context.pages[0] if context.pages else context.new_page()
-
-        try:
-            page.goto("https://web.whatsapp.com", wait_until="domcontentloaded", timeout=60000)
-            page.locator("#pane-side").wait_for(
-                state="visible",
-                timeout=timeout_seconds * 1000,
-            )
-            page.wait_for_timeout(2000)
-        except PlaywrightTimeoutError as exc:
-            raise RuntimeError(
-                f"Timed out after {timeout_seconds}s waiting for WhatsApp QR scan."
-            ) from exc
-        finally:
-            context.close()
-
-    return {
-        "status": "saved",
-        "profile_dir": str(PROFILE_DIR),
-        "message": "WhatsApp session saved successfully.",
-    }
-
-
-def start_whatsapp_pairing(
-    phone: str,
-    headless: bool = False,
-    timeout_seconds: int = 120,
-) -> dict:
-    """Start WhatsApp Web pairing and return an 8-character pairing code.
-
-    IMPORTANT: When this tool returns a pairing_code, immediately show it to the
-    user and STOP calling other WhatsApp tools until the user confirms they have
-    entered the code on their phone.
+    Normalizes Windows/Mac line endings to '\\n', strips control chars (Cc)
+    except newline and tab (keeping emoji joiners etc. intact), trims
+    whitespace, and rejects empty or over-long messages.
     """
-    cleaned_phone = _clean_phone_number(phone)
+    text = str(message or "").replace("\r\n", "\n").replace("\r", "\n")
+    text = "".join(
+        ch for ch in text
+        if ch in "\n\t" or unicodedata.category(ch) != "Cc"
+    ).strip()
 
-    result = {}
-    ready_event = threading.Event()
+    if not text:
+        raise WhatsAppInputError("Message cannot be empty.")
+    if len(text) > MAX_MESSAGE_LENGTH:
+        raise WhatsAppInputError(
+            f"Message too long ({len(text)} chars, max {MAX_MESSAGE_LENGTH})."
+        )
 
-    def _run_pairing():
-        with sync_playwright() as p:
-            context = _launch_context(p, headless=headless)
-            page = context.pages[0] if context.pages else context.new_page()
+    return text
 
-            try:
-                page.goto("https://web.whatsapp.com", wait_until="domcontentloaded", timeout=60000)
 
-                # If already logged in, no pairing needed
-                try:
-                    page.locator("#pane-side").wait_for(state="visible", timeout=8000)
-                    result["status"] = "already_logged_in"
-                    result["message"] = "WhatsApp session is already active."
-                    ready_event.set()
-                    return
-                except PlaywrightTimeoutError:
-                    pass
+def load_allowlist() -> set[str]:
+    """Read WHATSAPP_ALLOWED_NUMBERS into a set of cleaned digit strings.
 
-                # Click "Link with phone number"
-                link_btn = page.get_by_text("Link with phone number", exact=False)
-                link_btn.wait_for(state="visible", timeout=30000)
-                link_btn.evaluate("el => el.click()")
+    Empty set means no restriction. Invalid entries raise right away so a
+    typo in .env doesn't get silently ignored.
+    """
+    raw = os.getenv(ALLOWLIST_ENV_VAR, "")
+    entries = [item.strip() for item in raw.split(",") if item.strip()]
+    return {clean_phone_number(item) for item in entries}
 
-                # Select country from the dropdown (default is often US)
-                country_btn = page.locator(
-                    'button[aria-haspopup="listbox"], div[role="button"]:has-text("United States"), button:has-text("United States")'
-                ).first
-                if country_btn.is_visible(timeout=5000):
-                    country_btn.evaluate("el => el.click()")
-                    search_input = page.locator('div[contenteditable="true"], input[type="text"]').first
-                    search_input.wait_for(state="visible", timeout=10000)
-                    search_input.fill("India")
-                    india_option = page.get_by_text("India", exact=True).first
-                    india_option.wait_for(state="visible", timeout=10000)
-                    india_option.evaluate("el => el.click()")
 
-                # Wait for the phone input box to be visible after selecting India
-                phone_input = page.locator(
-                    'input[type="tel"], input[aria-label*="phone" i], input[aria-label*="number" i], input'
-                ).last
-                phone_input.wait_for(state="visible", timeout=15000)
+def check_allowlist(digits: str) -> None:
+    """Block numbers not in the allowlist (if one is set).
 
-                local_number = (
-                    cleaned_phone[2:]
-                    if cleaned_phone.startswith("91") and len(cleaned_phone) == 12
-                    else cleaned_phone
-                )
-                phone_input.click()
-                page.keyboard.press("End")
-                page.keyboard.type(local_number)
+    Your tap already gates sending, but this stops a tricked agent from even
+    preparing a link to a random number.
+    """
+    allowed = load_allowlist()
+    if allowed and digits not in allowed:
+        raise WhatsAppInputError(
+            f"That recipient isn't on the allowlist ({ALLOWLIST_ENV_VAR}). "
+            "Add the number there first."
+        )
 
-                # Submit the phone number using JS click (avoids viewport issues)
-                next_btn = page.get_by_role("button", name="Next")
-                next_btn.wait_for(state="visible", timeout=10000)
-                next_btn.evaluate("el => el.click()")
 
-                # Fallback: also press Enter in case Next wasn't triggered by JS click
-                page.wait_for_timeout(1000)
-                if not page.locator("div[data-link-code]").is_visible():
-                    page.keyboard.press("Enter")
+def build_wa_link(digits: str, message: str) -> str:
+    """Build a https://wa.me/ click-to-chat link with the text pre-filled.
 
-                # Grab the 8-character pairing code
-                code_container = page.locator("div[data-link-code]")
-                code_container.wait_for(state="visible", timeout=20000)
-                raw_code = code_container.get_attribute("data-link-code") or ""
-                pairing_code = raw_code.replace(",", "")
+    safe="" encodes '/', '?', '&', and '#' too so the message can't break
+    out of the text= query param.
+    """
+    return f"https://wa.me/{digits}?text={quote(message, safe='')}"
 
-                if not pairing_code:
-                    result["status"] = "error"
-                    result["message"] = "Could not read the pairing code from WhatsApp Web."
-                    ready_event.set()
-                    return
 
-                # Send the code back to the main thread right away
-                result["status"] = "waiting_for_phone"
-                result["pairing_code"] = pairing_code
-                result["message"] = f"Enter this code on your phone: {pairing_code}"
-                ready_event.set()
-
-                # Keep the browser open in the background while you enter the code
-                page.locator("#pane-side").wait_for(
-                    state="visible",
-                    timeout=timeout_seconds * 1000,
-                )
-                page.wait_for_timeout(3000)
-
-            except Exception as exc:
-                if not ready_event.is_set():
-                    result["status"] = "error"
-                    result["message"] = str(exc)
-                    ready_event.set()
-            finally:
-                context.close()
-
-    # daemon=True ensures it won't block your server from shutting down
-    thread = threading.Thread(target=_run_pairing, daemon=True)
-    thread.start()
-
-    # Wait until the background thread grabs the code (usually ~10-20s)
-    if not ready_event.wait(timeout=60):
-        return {
-            "status": "error",
-            "message": "Timed out waiting for WhatsApp Web to generate a pairing code.",
-        }
-
-    return result
+# Why this file is so small now:
+# Previously this launched persistent Chromium via Playwright, paired with
+# WhatsApp Web, and kept the login in ~/.sloth_whatsapp_profile. All of that
+# was ripped out on purpose—see the note in prepare_message.py for the full
+# reasoning.
