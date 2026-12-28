@@ -67,15 +67,6 @@ def prepare_whatsapp_message(phone: str, message: str) -> dict:
         ),
     }
 
-
-# Quick manual test: python -m tools.whatsapp_tools.prepare_message
-if __name__ == "__main__":
-    print(prepare_whatsapp_message("98765 43210", "Hi! Meeting at 5 pm?"))
-    print(prepare_whatsapp_message("+1 415 555 0123", "Hello & welcome #1"))
-    print(prepare_whatsapp_message("12345", "too short number"))  # -> error
-    print(prepare_whatsapp_message("9876543210", "   "))          # -> error
-
-
 WHY_THIS_APPROACH = """
 Why wa.me tap-to-send instead of Playwright:
 
