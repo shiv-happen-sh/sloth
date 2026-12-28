@@ -110,7 +110,20 @@ def start_whatsapp_pairing(
                 # Click "Link with phone number"
                 link_btn = page.get_by_text("Link with phone number", exact=False)
                 link_btn.wait_for(state="visible", timeout=30000)
-                link_btn.click(force=True)
+                link_btn.evaluate("el => el.click()")
+
+                # Select country from the dropdown (default is often US)
+                country_btn = page.locator(
+                    'button[aria-haspopup="listbox"], div[role="button"]:has-text("United States"), button:has-text("United States")'
+                ).first
+                if country_btn.is_visible(timeout=5000):
+                    country_btn.evaluate("el => el.click()")
+                    search_input = page.locator('div[contenteditable="true"], input[type="text"]').first
+                    search_input.wait_for(state="visible", timeout=10000)
+                    search_input.fill("India")
+                    india_option = page.get_by_text("India", exact=True).first
+                    india_option.wait_for(state="visible", timeout=10000)
+                    india_option.evaluate("el => el.click()")
 
                 # Enter phone number and click Next
                 phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').first
