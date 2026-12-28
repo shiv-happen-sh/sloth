@@ -1,3 +1,5 @@
+"""Functions that do reversible actions or actions which cause no harm"""
+
 import webbrowser
 from urllib.parse import urlparse
 import pyperclip
