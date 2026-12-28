@@ -51,6 +51,11 @@ def send_whatsapp_message(
         context = p.chromium.launch_persistent_context(
             user_data_dir=str(PROFILE_DIR),
             headless=headless,
+            user_agent=(
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
+            viewport={"width": 1280, "height": 800},
             args=["--disable-blink-features=AutomationControlled"],
         )
         page = context.pages[0] if context.pages else context.new_page()
@@ -68,7 +73,7 @@ def send_whatsapp_message(
 
             # Wait long enough for the message to finish syncing before closing
             page.wait_for_timeout(5000)
-            
+
         except PlaywrightTimeoutError as exc:
             raise RuntimeError(
                 "Timed out waiting for WhatsApp Web chat input. "
