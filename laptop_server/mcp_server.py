@@ -8,6 +8,7 @@ from tools.file_tools.send_file import send_file
 from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 from tools.system_tools.L1_desktop import get_clipboard, set_clipboard, open_url
 from tools.whatsapp_tools.prepare_message import prepare_whatsapp_message
+from.tools.system_tools import take_screenshot
 
 mcp = MCPServer("Sloth_Laptop")
 
@@ -45,5 +46,6 @@ mcp.tool()(set_clipboard)
 mcp.tool()(open_url)
 mcp.tool()(prepare_whatsapp_message)
 mcp.tool()(send_file)
+mcp.tool()(take_screenshot)
 
 mcp.run(transport="streamable-http")
