@@ -41,7 +41,7 @@ def _launch_context(p, headless: bool):
         user_data_dir=str(PROFILE_DIR),
         headless=headless,
         user_agent=_get_user_agent(),
-        viewport={"width": 1280, "height": 800},
+        viewport={"width": 1280, "height": 900},
         args=["--disable-blink-features=AutomationControlled"],
     )
 
@@ -110,7 +110,7 @@ def start_whatsapp_pairing(
                 # Click "Link with phone number"
                 link_btn = page.get_by_text("Link with phone number", exact=False)
                 link_btn.wait_for(state="visible", timeout=30000)
-                link_btn.click()
+                link_btn.click(force=True)
 
                 # Enter phone number and click Next
                 phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').first
