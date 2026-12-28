@@ -51,10 +51,10 @@ def clean_phone_number(phone: str, default_country_code: str | None = None) -> s
     """Turn input into digits-only with a country code (what wa.me expects).
 
     Examples:
-    - "+91 98765 43210"  -> "919876543210"  (already international)
-    - "0091 98765 43210" -> "919876543210"  ('00' prefix = international)
-    - "98765 43210"      -> "919876543210"  (10 digits, adds default code)
-    - "09876543210"      -> "919876543210"  (strips leading 0)
+    - "+91 98765 4321AA"  -> "9198765432AA"  (already international)
+    - "0091 98765 432BB" -> "9198765432BB"  ('00' prefix = international)
+    - "98765 432CC"      -> "9198765432CC"  (10 digits, adds default code)
+    - "098765432DD"      -> "9198765432DD"  (strips leading 0)
 
     If the number starts with '+' or '00', we never prepend the default code.
     """
