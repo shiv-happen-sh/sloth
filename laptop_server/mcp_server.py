@@ -4,6 +4,7 @@ from tools.file_tools.L0_read import list_directory, read_file, get_file_info, s
 from tools.file_tools.L1_organize import create_directory, move_path, copy_path, rename_path
 from tools.file_tools.L2_write import write_file, append_to_file, replace_in_file
 from tools.file_tools.L3_delete import send2trash, delete_directory, delete_file
+from tools.file_tools.send_file import send_file
 from tools.system_tools.L0_status import get_network_info, get_system_status, get_top_processes
 from tools.system_tools.L1_desktop import get_clipboard, set_clipboard, open_url
 from tools.whatsapp_tools.prepare_message import prepare_whatsapp_message
@@ -43,5 +44,6 @@ mcp.tool()(get_clipboard)
 mcp.tool()(set_clipboard)
 mcp.tool()(open_url)
 mcp.tool()(prepare_whatsapp_message)
+mcp.tool()(send_file)
 
 mcp.run(transport="streamable-http")
