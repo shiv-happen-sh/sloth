@@ -126,11 +126,20 @@ def start_whatsapp_pairing(
                     india_option.evaluate("el => el.click()")
 
                 # Enter phone number and click Next
-                phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').first
+                phone_input = page.locator('input[type="text"], input[aria-label*="phone" i]').last
                 phone_input.wait_for(state="visible", timeout=15000)
-                phone_input.fill(f"+{cleaned_phone}")
-                page.get_by_role("button", name="Next").click()
+                # Clear anything after +91 only if needed, or just click & type the 10-digit number
+                local_number = (
+                    cleaned_phone[2:]
+                    if cleaned_phone.startswith("91") and len(cleaned_phone) == 12
+                    else cleaned_phone
+                )
+                phone_input.click()
+                page.keyboard.press("End")
+                page.keyboard.type(local_number)
 
+                page.get_by_role("button", name="Next").click()
+                
                 # Grab the 8-character pairing code
                 code_container = page.locator("div[data-link-code]")
                 code_container.wait_for(state="visible", timeout=20000)
